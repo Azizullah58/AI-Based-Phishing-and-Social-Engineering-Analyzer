@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% set active_page = 'home' %}
+
+{% block title %}Dashboard | PhishGuard Analyzer{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Phishing &amp; Social Engineering Analyzer</h1>
+  <p class="page-subtitle">
+    Evaluate suspicious URLs and pasted email or message content using Machine Learning and Natural Language Processing to inspect warning indicators, risk levels, and practical safety guidance.
+  </p>
+</div>
+
+<div class="disclaimer-box" style="margin-bottom: 1.75rem;">
+  <strong>Decision-Support Notice:</strong> Risk levels (Low, Medium, High) are automated estimates based on learned patterns and rule-based indicators. A Low-risk result does not guarantee that a link or message is safe. Never automatically visit untrusted links or share sensitive credentials without independent verification.
+</div>
+
+<!-- Quick Analysis Entry Cards -->
+<div class="grid-2" style="margin-bottom: 2rem;">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">URL Phishing Analysis</h2>
+      <span class="badge badge-neutral">URL Pipeline</span>
+    </div>
+    <p class="form-hint" style="margin-bottom: 1.1rem; font-size: 0.9rem;">
+      Inspect URL structure, lexical traits, and suspicious patterns from the submitted string without making outbound requests to open the destination site.
+    </p>
+    <div class="btn-group">
+      <a href="/analyze/url" class="btn btn-primary">Analyze a URL</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Email &amp; Message Analysis</h2>
+      <span class="badge badge-neutral">NLP Pipeline</span>
+    </div>
+    <p class="form-hint" style="margin-bottom: 1.1rem; font-size: 0.9rem;">
+      Analyze emails, SMS alerts, or chat messages for urgency cues, credential requests, and social-engineering language patterns.
+    </p>
+    <div class="btn-group">
+      <a href="/analyze/text" class="btn btn-primary">Analyze Message Text</a>
+    </div>
+  </div>
+</div>
+
+<!-- Summary Metrics -->
+<div class="grid-4" style="margin-bottom: 2rem;">
+  <div class="card">
+    <div class="form-hint" style="margin-top: 0; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600;">
+      Total Analyses
+    </div>
+    <div id="metricTotal" style="font-size: 1.75rem; font-weight: 700; margin-top: 0.35rem;">0</div>
+  </div>
+
+  <div class="card">
+    <div class="form-hint" style="margin-top: 0; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600;">
+      URL Checks
+    </div>
+    <div id="metricUrl" style="font-size: 1.75rem; font-weight: 700; margin-top: 0.35rem;">0</div>
+  </div>
+
+  <div class="card">
+    <div class="form-hint" style="margin-top: 0; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600;">
+      Message Checks
+    </div>
+    <div id="metricText" style="font-size: 1.75rem; font-weight: 700; margin-top: 0.35rem;">0</div>
+  </div>
+
+  <div class="card">
+    <div class="form-hint" style="margin-top: 0; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600;">
+      High-Risk Detections
+    </div>
+    <div id="metricHigh" style="font-size: 1.75rem; font-weight: 700; color: var(--risk-high-text); margin-top: 0.35rem;">0</div>
+  </div>
+</div>
+
+<!-- Recent Analyses Table -->
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Recent Analyses</h2>
+    <a href="/history" class="btn btn-secondary btn-sm">View Full History</a>
+  </div>
+
+  <div id="recentError" class="alert alert-error" style="display: none;"></div>
+
+  <div class="table-responsive">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Content Preview</th>
+          <th>Prediction</th>
+          <th>Risk Level</th>
+          <th>Date</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="recentAnalysesBody">
+        <tr>
+          <td colspan="6" style="color: var(--text-secondary); text-align: center; padding: 1.5rem;">
+            No recent analyses recorded yet. Start with a URL or message check above.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    function escapeHtml(value) {
+      const div = document.createElement('div');
+      div.textContent = value == null ? '' : String(value);
+      return div.innerHTML;
+    }
+
+    function riskBadgeClass(riskLevel) {
+      const normalized = String(riskLevel || '').toLowerCase();
+      if (normalized === 'high') return 'badge-high';
+      if (normalized === 'medium') return 'badge-medium';
+      if (normalized === 'low') return 'badge-low';
+      return 'badge-neutral';
+    }
+
+    function renderDashboard(records) {
+      const items = Array.isArray(records) ? records : [];
+      const totalEl = document.getElementById('metricTotal');
+      const urlEl = document.getElementById('metricUrl');
+      const textEl = document.getElementById('metricText');
+      const highEl = document.getElementById('metricHigh');
+      const tbody = document.getElementById('recentAnalysesBody');
+
+      const urlCount = items.filter(r => String(r.analysis_type || r.type || '').toLowerCase() === 'url').length;
+      const textCount = items.filter(r => ['text', 'email', 'message'].includes(String(r.analysis_type || r.type || '').toLowerCase())).length;
+      const highCount = items.filter(r => String(r.risk_level || '').toLowerCase() === 'high').length;
+
+      totalEl.textContent = String(items.length);
+      urlEl.textContent = String(urlCount);
+      textEl.textContent = String(textCount);
+      highEl.textContent = String(highCount);
+
+      if (!items.length) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" style="color: var(--text-secondary); text-align: center; padding: 1.5rem;">
+              No recent analyses recorded yet. Start with a URL or message check above.
+            </td>
+          </tr>`;
+        return;
+      }
+
+      const recent = items.slice(0, 5);
+      tbody.innerHTML = recent.map(item => {
+        const rawType = String(item.analysis_type || item.type || 'unknown').toUpperCase();
+        const preview = item.input_preview || item.submitted_content || item.content || '';
+        const truncated = preview.length > 65 ? preview.slice(0, 65) + '...' : preview;
+        const prediction = item.prediction || 'N/A';
+        const risk = item.risk_level || 'Unknown';
+        const dateStr = item.created_at || item.timestamp || '-';
+        const id = item.id != null ? encodeURIComponent(item.id) : '';
+
+        return `
+          <tr>
+            <td><span class="badge badge-neutral">${escapeHtml(rawType)}</span></td>
+            <td class="mono" style="font-size: 0.83rem; max-width: 280px; word-break: break-word;">${escapeHtml(truncated)}</td>
+            <td>${escapeHtml(prediction)}</td>
+            <td><span class="badge ${riskBadgeClass(risk)}">${escapeHtml(risk)}</span></td>
+            <td style="color: var(--text-secondary); font-size: 0.85rem;">${escapeHtml(dateStr)}</td>
+            <td>
+              ${id ? `<a href="/history?record=${id}" class="btn btn-secondary btn-sm">Details</a>` : '-'}
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    async function loadRecentAnalyses() {
+      const errorBox = document.getElementById('recentError');
+      try {
+        const response = await fetch('/api/history', { headers: { 'Accept': 'application/json' } });
+        if (!response.ok) {
+          throw new Error('History endpoint unavailable');
+        }
+        const payload = await response.json();
+        const records = Array.isArray(payload) ? payload : (payload.data || payload.history || []);
+        renderDashboard(records);
+      } catch (err) {
+        // Fallback when backend API is not yet connected during standalone frontend development
+        renderDashboard([]);
+        if (window.location.protocol !== 'file:') {
+          errorBox.textContent = 'Unable to load recent analyses from /api/history. Showing empty state.';
+          errorBox.style.display = 'block';
+        }
+      }
+    }
+
+    loadRecentAnalyses();
+  })();
+</script>
+{% endblock %}

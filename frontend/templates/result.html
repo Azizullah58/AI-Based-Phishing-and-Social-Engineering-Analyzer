@@ -1,0 +1,73 @@
+{% extends "base.html" %} {% set active_page = 'history' %} {% block title
+%}Analysis Result | PhishGuard Analyzer{% endblock %} {% block content %}
+<div
+  class="page-header"
+  style="
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 1rem;
+  "
+>
+  <div>
+    <h1 class="page-title">Analysis Result</h1>
+    <p class="page-subtitle">
+      Detailed inspection report showing risk classification, detected
+      indicators, safety recommendations, and model limitations.
+    </p>
+  </div>
+  <div class="btn-group">
+    <a href="/analyze/url" class="btn btn-secondary btn-sm">Analyze URL</a>
+    <a href="/analyze/text" class="btn btn-secondary btn-sm">Analyze Message</a>
+    <a href="/history" class="btn btn-primary btn-sm">Back to History</a>
+  </div>
+</div>
+
+<div
+  id="standaloneResultAlert"
+  class="alert alert-error"
+  style="display: none"
+></div>
+<div id="standaloneResultContainer"></div>
+{% endblock %} {% block extra_js %}
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+<script>
+  (function () {
+    const alertBox = document.getElementById("standaloneResultAlert");
+    const container = document.getElementById("standaloneResultContainer");
+
+    async function loadStandaloneResult() {
+      const params = new URLSearchParams(window.location.search);
+      const recordId = params.get("id");
+
+      if (!recordId) {
+        alertBox.textContent =
+          "No analysis record ID was provided. Open a record from Analysis History or submit a new URL or message.";
+        alertBox.style.display = "block";
+        return;
+      }
+
+      try {
+        const response = await fetch(
+          "/api/history/" + encodeURIComponent(recordId),
+          {
+            headers: { Accept: "application/json" },
+          },
+        );
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || !payload) {
+          throw new Error((payload && payload.error) || "Record not found.");
+        }
+        window.PhishGuardUI.renderAnalysisResult(container, payload);
+      } catch (err) {
+        alertBox.textContent =
+          "Unable to load analysis record #" + recordId + ": " + err.message;
+        alertBox.style.display = "block";
+      }
+    }
+
+    loadStandaloneResult();
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% set active_page = '' %}
+
+{% block title %}Page Not Found (404) | PhishGuard Analyzer{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 640px; margin: 2.5rem auto; text-align: center; padding: 2.5rem 1.75rem;">
+  <div style="margin-bottom: 1rem;">
+    <span class="badge badge-neutral">Error 404</span>
+  </div>
+  <h1 class="page-title" style="font-size: 1.5rem; margin-bottom: 0.65rem;">Page Not Found</h1>
+  <p class="page-subtitle" style="margin: 0 auto 1.75rem;">
+    The requested route does not exist or may have been moved. Use one of the verified analyzer pages below to continue.
+  </p>
+  <div class="btn-group" style="justify-content: center;">
+    <a href="/" class="btn btn-primary">Return to Dashboard</a>
+    <a href="/analyze/url" class="btn btn-secondary">URL Analyzer</a>
+    <a href="/analyze/text" class="btn btn-secondary">Email / Text Analyzer</a>
+  </div>
+</div>
+{% endblock %}

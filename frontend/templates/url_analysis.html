@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+{% set active_page = 'url' %}
+
+{% block title %}URL Phishing Analyzer | PhishGuard Analyzer{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">URL Phishing Analyzer</h1>
+  <p class="page-subtitle">
+    Paste a suspicious link below to evaluate structural traits, lexical features, and phishing indicators. Submitted URLs are analyzed strictly as text strings and are never visited or opened by the server.
+  </p>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Submit URL for Inspection</h2>
+    <span class="badge badge-neutral">POST /api/analyze/url</span>
+  </div>
+
+  <div id="urlAlertBox" class="alert alert-error" style="display: none;"></div>
+
+  <form id="urlAnalysisForm" novalidate>
+    <div class="form-group">
+      <label for="urlInput" class="form-label">Target URL</label>
+      <input
+        type="text"
+        id="urlInput"
+        name="url"
+        class="form-control mono-input"
+        placeholder="https://example.com/account/verify"
+        maxlength="2048"
+        autocomplete="off"
+        spellcheck="false"
+        required
+      >
+      <span class="form-hint">
+        Include the full link string (for example, starting with http:// or https://). Maximum 2,048 characters.
+      </span>
+      <div id="urlValidationError" class="form-error"></div>
+    </div>
+
+    <div class="btn-group">
+      <button type="submit" id="urlSubmitBtn" class="btn btn-primary">
+        <span id="urlBtnSpinner" class="spinner" style="display: none;"></span>
+        <span id="urlBtnText">Analyze URL</span>
+      </button>
+      <button type="button" id="urlResetBtn" class="btn btn-secondary">Clear</button>
+      <button type="button" id="urlSampleBtn" class="btn btn-secondary btn-sm" style="margin-left: auto;">
+        Load Sample URL
+      </button>
+    </div>
+  </form>
+</div>
+
+<div id="urlResultContainer" style="display: none;"></div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+<script>
+  (function () {
+    const form = document.getElementById('urlAnalysisForm');
+    const urlInput = document.getElementById('urlInput');
+    const validationError = document.getElementById('urlValidationError');
+    const alertBox = document.getElementById('urlAlertBox');
+    const submitBtn = document.getElementById('urlSubmitBtn');
+    const btnSpinner = document.getElementById('urlBtnSpinner');
+    const btnText = document.getElementById('urlBtnText');
+    const resetBtn = document.getElementById('urlResetBtn');
+    const sampleBtn = document.getElementById('urlSampleBtn');
+    const resultContainer = document.getElementById('urlResultContainer');
+
+    function setLoading(isLoading) {
+      submitBtn.disabled = isLoading;
+      btnSpinner.style.display = isLoading ? 'inline-block' : 'none';
+      btnText.textContent = isLoading ? 'Analyzing...' : 'Analyze URL';
+    }
+
+    function showValidationError(message) {
+      validationError.textContent = message;
+      validationError.classList.add('visible');
+    }
+
+    function clearErrors() {
+      validationError.textContent = '';
+      validationError.classList.remove('visible');
+      alertBox.style.display = 'none';
+      alertBox.textContent = '';
+    }
+
+    function validateUrlString(rawValue) {
+      const value = rawValue.trim();
+      if (!value) {
+        return 'Please enter a URL to analyze.';
+      }
+      if (/\s/.test(value)) {
+        return 'A valid URL cannot contain spaces.';
+      }
+      if (value.length > 2048) {
+        return 'URL exceeds the maximum allowed length of 2,048 characters.';
+      }
+      const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(value) ? value : 'http://' + value;
+      try {
+        const parsed = new URL(candidate);
+        if (!parsed.hostname || (!parsed.hostname.includes('.') && !/^\d+\.\d+\.\d+\.\d+$/.test(parsed.hostname))) {
+          return 'Please enter a valid domain name or IP-based URL.';
+        }
+      } catch (e) {
+        return 'Please enter a properly formatted URL string.';
+      }
+      return null;
+    }
+
+    function buildMockUrlResponse(urlValue) {
+      const hasIp = /\d{1,3}(?:\.\d{1,3}){3}/.test(urlValue);
+      const isLong = urlValue.length > 75;
+      const hasKeywords = /(login|verify|secure|update|account|bank|signin)/i.test(urlValue);
+      const indicators = [];
+
+      if (hasIp) {
+        indicators.push({
+          code: 'IP_ADDRESS_HOST',
+          title: 'URL uses an IP address instead of a domain name',
+          explanation: 'The hostname contains a raw numeric IP address rather than an established domain.'
+        });
+      }
+      if (isLong) {
+        indicators.push({
+          code: 'EXCESSIVE_URL_LENGTH',
+          title: 'Unusually long URL string',
+          explanation: 'Long URLs are frequently used to obscure the true destination host.'
+        });
+      }
+      if (hasKeywords) {
+        indicators.push({
+          code: 'SENSITIVE_TOKEN_IN_URL',
+          title: 'Account or credential-related keywords detected',
+          explanation: 'The path or subdomain includes words commonly used in credential-harvesting links.'
+        });
+      }
+
+      const isHigh = indicators.length >= 2 || hasIp;
+      const isMed = indicators.length === 1;
+
+      return {
+        success: true,
+        data: {
+          id: Date.now(),
+          analysis_type: 'url',
+          prediction: isHigh ? 'phishing' : (isMed ? 'suspicious' : 'legitimate'),
+          risk_level: isHigh ? 'High' : (isMed ? 'Medium' : 'Low'),
+          confidence: isHigh ? 0.89 : (isMed ? 0.54 : 0.14),
+          explanation: isHigh
+            ? 'Multiple structural indicators commonly seen in phishing URLs were detected in the submitted string.'
+            : (isMed
+              ? 'One moderate structural indicator was found; verify the domain carefully before proceeding.'
+              : 'No strong lexical or structural phishing indicators were detected in the submitted URL.'),
+          indicators: indicators,
+          recommendations: [
+            'Do not enter passwords, verification codes, or payment details through unexpected links.',
+            'Navigate to the organization by typing its known official domain directly in your browser.'
+          ],
+          disclaimer: 'Preview mode response (backend API offline). Automated risk estimates are not a guarantee of safety.'
+        }
+      };
+    }
+
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      clearErrors();
+
+      const rawUrl = urlInput.value;
+      const errorMsg = validateUrlString(rawUrl);
+      if (errorMsg) {
+        showValidationError(errorMsg);
+        urlInput.focus();
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const response = await fetch('/api/check-url', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          },
+          body: JSON.stringify({ url: rawUrl.trim() })
+        });
+
+        const payload = await response.json().catch(() => null);
+
+        if (!response.ok) {
+          const serverMsg = (payload && (payload.error || payload.message)) ||
+            'The server rejected the URL analysis request.';
+          alertBox.textContent = serverMsg;
+          alertBox.style.display = 'block';
+          return;
+        }
+
+        window.PhishGuardUI.renderAnalysisResult(resultContainer, payload);
+      } catch (err) {
+        // Fallback mock response when running frontend standalone without Flask server
+        const mockData = buildMockUrlResponse(rawUrl.trim());
+        window.PhishGuardUI.renderAnalysisResult(resultContainer, mockData);
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    resetBtn.addEventListener('click', function () {
+      urlInput.value = '';
+      clearErrors();
+      resultContainer.style.display = 'none';
+      resultContainer.innerHTML = '';
+      urlInput.focus();
+    });
+
+    sampleBtn.addEventListener('click', function () {
+      clearErrors();
+      urlInput.value = 'http://192.168.1.45/secure-login/account-verification-update?session=89412';
+    });
+  })();
+</script>
+{% endblock %}

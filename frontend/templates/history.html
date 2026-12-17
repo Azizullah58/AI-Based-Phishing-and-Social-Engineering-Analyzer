@@ -1,0 +1,585 @@
+
+{% extends "base.html" %}
+{% set active_page = 'history' %}
+
+{% block title %}Analysis History | PhishGuard Analyzer{% endblock %}
+
+{% block content %}
+
+<div class="page-header" style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem;">
+
+    <div>
+        <h1 class="page-title">Analysis History</h1>
+        <p class="page-subtitle">
+            Review past URL and email/message assessments, inspect detailed indicators, or remove stored records.
+        </p>
+    </div>
+
+    <div class="btn-group">
+        <button type="button" id="clearHistoryBtn" class="btn btn-danger-outline btn-sm" disabled>
+            Clear All History
+        </button>
+    </div>
+
+</div>
+
+
+<div id="historyAlertBox" class="alert alert-error" style="display: none;"></div>
+
+
+<!-- Filter Controls -->
+<div class="card" style="margin-bottom: 1.5rem; padding: 1rem 1.25rem;">
+
+    <div style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: center;">
+
+        <div style="flex: 1; min-width: 220px;">
+            <input
+                type="text"
+                id="searchHistoryInput"
+                class="form-control"
+                placeholder="Filter by URL, message preview, or prediction..."
+            >
+        </div>
+
+        <div>
+            <select id="typeFilterSelect" class="form-control">
+                <option value="all">All Types</option>
+                <option value="url">URL Only</option>
+                <option value="email">Email / Text Only</option>
+            </select>
+        </div>
+
+        <div>
+            <select id="riskFilterSelect" class="form-control">
+                <option value="all">All Risk Levels</option>
+                <option value="high">High Risk</option>
+                <option value="medium">Medium Risk</option>
+                <option value="low">Low Risk</option>
+            </select>
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- History Table -->
+<div class="card">
+
+    <div class="card-header">
+
+        <h2 class="card-title">
+            Saved Records (<span id="recordCountLabel">0</span>)
+        </h2>
+
+        <span class="badge badge-neutral">GET /api/history</span>
+
+    </div>
+
+
+    <div class="table-responsive">
+
+        <table class="data-table">
+
+            <thead>
+                <tr>
+                    <th>Type</th>
+                    <th>Submitted Content</th>
+                    <th>Prediction</th>
+                    <th>Risk Level</th>
+                    <th>Date</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody id="historyTableBody">
+
+                <tr>
+                    <td colspan="6" style="text-align: center; padding: 2rem;">
+                        Loading analysis history...
+                    </td>
+                </tr>
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+
+<!-- Detailed Record View -->
+<div id="historyDetailContainer" style="display: none;"></div>
+
+{% endblock %}
+
+
+{% block extra_js %}
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+
+<script>
+
+(function () {
+
+    'use strict';
+
+
+    const tableBody = document.getElementById('historyTableBody');
+
+    const recordCountLabel = document.getElementById('recordCountLabel');
+
+    const searchInput = document.getElementById('searchHistoryInput');
+
+    const typeSelect = document.getElementById('typeFilterSelect');
+
+    const riskSelect = document.getElementById('riskFilterSelect');
+
+    const clearAllBtn = document.getElementById('clearHistoryBtn');
+
+    const alertBox = document.getElementById('historyAlertBox');
+
+    const detailContainer = document.getElementById('historyDetailContainer');
+
+
+    let allRecords = [];
+
+
+    // Show Error
+    function showAlert(message) {
+
+        alertBox.textContent = message;
+
+        alertBox.style.display = 'block';
+
+    }
+
+
+    // Hide Error
+    function hideAlert() {
+
+        alertBox.style.display = 'none';
+
+        alertBox.textContent = '';
+
+    }
+
+
+    // Convert Backend Type
+    function getRecordType(item) {
+
+        const type = String(item.type || '').toLowerCase();
+
+        return type === 'email' ? 'email' : type;
+
+    }
+
+
+    // Filter Records
+    function getFilteredRecords() {
+
+        const query = searchInput.value.trim().toLowerCase();
+
+        const typeFilter = typeSelect.value;
+
+        const riskFilter = riskSelect.value;
+
+
+        return allRecords.filter(function (item) {
+
+            const type = getRecordType(item);
+
+            const risk = String(item.risk_level || '').toLowerCase();
+
+            const content = String(item.input_data || '').toLowerCase();
+
+            const prediction = String(item.prediction || '').toLowerCase();
+
+
+            if (typeFilter !== 'all' && type !== typeFilter) {
+                return false;
+            }
+
+            if (riskFilter !== 'all' && risk !== riskFilter) {
+                return false;
+            }
+
+            if (
+                query &&
+                !content.includes(query) &&
+                !prediction.includes(query)
+            ) {
+                return false;
+            }
+
+            return true;
+
+        });
+
+    }
+
+
+    // Display History Table
+    function renderTable() {
+
+        const filtered = getFilteredRecords();
+
+        const escape = window.PhishGuardUI.escapeHtml;
+
+        recordCountLabel.textContent = String(filtered.length);
+
+        clearAllBtn.disabled = allRecords.length === 0;
+
+
+        if (filtered.length === 0) {
+
+            tableBody.innerHTML = `
+
+                <tr>
+                    <td colspan="6" style="text-align: center; padding: 2rem; color: var(--text-secondary);">
+
+                        ${allRecords.length === 0
+                            ? 'No analysis records stored yet.'
+                            : 'No records match your search or filter.'}
+
+                    </td>
+                </tr>
+
+            `;
+
+            return;
+        }
+
+
+        tableBody.innerHTML = filtered.map(function (item) {
+
+            const type = getRecordType(item);
+
+            const typeLabel = type === 'email'
+                ? 'EMAIL'
+                : type.toUpperCase();
+
+            const badgeClass = window.PhishGuardUI.getRiskBadgeClass(item.risk_level);
+
+            const content = String(item.input_data || '');
+
+            const preview = content.length > 70
+                ? content.slice(0, 70) + '...'
+                : content;
+
+            const id = escape(item.id);
+
+
+            return `
+
+                <tr>
+
+                    <td>
+                        <span class="badge badge-neutral">
+                            ${escape(typeLabel)}
+                        </span>
+                    </td>
+
+                    <td class="mono" style="font-size: 0.83rem; max-width: 300px; word-break: break-word;">
+                        ${escape(preview)}
+                    </td>
+
+                    <td>
+                        ${escape(item.prediction || 'N/A')}
+                    </td>
+
+                    <td>
+                        <span class="badge ${badgeClass}">
+                            ${escape(item.risk_level || 'Unknown')}
+                        </span>
+                    </td>
+
+                    <td style="font-size: 0.84rem; color: var(--text-secondary);">
+                        ${escape(item.created_at || '-')}
+                    </td>
+
+                    <td>
+
+                        <div class="btn-group" style="gap: 0.45rem;">
+
+                            <button
+                                type="button"
+                                class="btn btn-secondary btn-sm"
+                                data-action="view"
+                                data-id="${id}">
+                                View
+                            </button>
+
+                            <button
+                                type="button"
+                                class="btn btn-danger-outline btn-sm"
+                                data-action="delete"
+                                data-id="${id}">
+                                Delete
+                            </button>
+
+                        </div>
+
+                    </td>
+
+                </tr>
+
+            `;
+
+        }).join('');
+
+    }
+
+
+    // View Record Details
+    async function viewRecordDetails(recordId) {
+
+        hideAlert();
+
+        try {
+
+            const response = await fetch(
+                '/api/history/' + encodeURIComponent(recordId),
+                {
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                }
+            );
+
+
+            const payload = await response.json();
+
+            if (!response.ok) {
+
+                throw new Error(
+                    payload.error || 'Failed to load record details.'
+                );
+
+            }
+
+
+            window.PhishGuardUI.renderAnalysisResult(
+                detailContainer,
+                payload
+            );
+
+        } catch (error) {
+
+            showAlert(error.message || 'Unable to retrieve record details.');
+
+        }
+
+    }
+
+
+    // Delete Single Record
+    async function deleteSingleRecord(recordId) {
+
+        hideAlert();
+
+        if (!window.confirm('Delete this analysis record permanently?')) {
+            return;
+        }
+
+
+        try {
+
+            const response = await fetch(
+                '/api/history/' + encodeURIComponent(recordId),
+                {
+                    method: 'DELETE',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                }
+            );
+
+
+            const payload = await response.json();
+
+            if (!response.ok) {
+
+                throw new Error(
+                    payload.error || 'Delete request failed.'
+                );
+
+            }
+
+
+            allRecords = allRecords.filter(function (item) {
+
+                return String(item.id) !== String(recordId);
+
+            });
+
+
+            detailContainer.style.display = 'none';
+
+            renderTable();
+
+        } catch (error) {
+
+            showAlert(error.message || 'Failed to delete the selected record.');
+
+        }
+
+    }
+
+
+    // Clear All History
+    clearAllBtn.addEventListener('click', async function () {
+
+        hideAlert();
+
+        if (!window.confirm('Are you sure you want to delete all saved analysis history?')) {
+            return;
+        }
+
+
+        try {
+
+            const response = await fetch('/api/history', {
+
+                method: 'DELETE',
+
+                headers: {
+                    'Accept': 'application/json'
+                }
+
+            });
+
+
+            const payload = await response.json();
+
+            if (!response.ok) {
+
+                throw new Error(
+                    payload.error || 'Clear history failed.'
+                );
+
+            }
+
+
+            allRecords = [];
+
+            detailContainer.style.display = 'none';
+
+            renderTable();
+
+        } catch (error) {
+
+            showAlert(error.message || 'Unable to clear analysis history.');
+
+        }
+
+    });
+
+
+    // Table Button Events
+    tableBody.addEventListener('click', function (event) {
+
+        const button = event.target.closest('button[data-action]');
+
+        if (!button) return;
+
+
+        const action = button.getAttribute('data-action');
+
+        const id = button.getAttribute('data-id');
+
+
+        if (action === 'view') {
+
+            viewRecordDetails(id);
+
+        }
+
+
+        if (action === 'delete') {
+
+            deleteSingleRecord(id);
+
+        }
+
+    });
+
+
+    // Search and Filters
+    searchInput.addEventListener('input', renderTable);
+
+    typeSelect.addEventListener('change', renderTable);
+
+    riskSelect.addEventListener('change', renderTable);
+
+
+    // Load History from Backend
+    async function loadHistory() {
+
+        try {
+
+            const response = await fetch('/api/history', {
+
+                headers: {
+                    'Accept': 'application/json'
+                }
+
+            });
+
+
+            const payload = await response.json();
+
+            if (!response.ok) {
+
+                throw new Error(
+                    payload.error || 'History endpoint unavailable.'
+                );
+
+            }
+
+
+            allRecords = Array.isArray(payload)
+                ? payload
+                : (payload.data || payload.history || []);
+
+
+            renderTable();
+
+
+            // Open Selected Record
+            const params = new URLSearchParams(window.location.search);
+
+            const targetRecord = params.get('record');
+
+
+            if (targetRecord) {
+
+                viewRecordDetails(targetRecord);
+
+            }
+
+        } catch (error) {
+
+            allRecords = [];
+
+            renderTable();
+
+            showAlert(
+                error.message || 'Unable to load analysis history. Please check the server.'
+            );
+
+        }
+
+    }
+
+
+    // Start
+    loadHistory();
+
+
+})();
+
+</script>
+
+{% endblock %}

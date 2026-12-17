@@ -1,0 +1,306 @@
+
+{% extends "base.html" %}
+{% set active_page = 'text' %}
+
+{% block title %}Email &amp; Message Analyzer | PhishGuard Analyzer{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Email &amp; Message Analyzer</h1>
+  <p class="page-subtitle">
+    Paste an email, SMS, or direct message to evaluate social-engineering cues and phishing patterns using NLP text classification.
+  </p>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Submit Email or Message Text</h2>
+    <span class="badge badge-neutral">POST /api/check-email</span>
+  </div>
+
+  <div id="textAlertBox" class="alert alert-error" style="display: none;"></div>
+
+  <form id="textAnalysisForm" novalidate>
+    <div class="form-group">
+      <label for="subjectInput" class="form-label">
+        Subject Line
+        <span style="font-weight: 400; color: var(--text-secondary);">(Optional)</span>
+      </label>
+
+      <input
+        type="text"
+        id="subjectInput"
+        name="subject"
+        class="form-control"
+        placeholder="e.g., Action Required: Unusual sign-in attempt detected"
+        maxlength="300"
+      >
+    </div>
+
+    <div class="form-group">
+      <div style="display: flex; justify-content: space-between; align-items: baseline;">
+        <label for="messageInput" class="form-label">Email or Message Content</label>
+        <span id="charCounter" class="form-hint" style="margin-top: 0;">
+          0 / 10,000 characters
+        </span>
+      </div>
+
+      <textarea
+        id="messageInput"
+        name="text"
+        class="form-control"
+        placeholder="Paste the plain-text body of the suspicious email or message here..."
+        maxlength="10000"
+        required
+      ></textarea>
+
+      <span class="form-hint">
+        Avoid pasting real passwords, authentication codes, or sensitive personal records.
+      </span>
+
+      <div id="textValidationError" class="form-error"></div>
+    </div>
+
+    <div class="btn-group">
+      <button type="submit" id="textSubmitBtn" class="btn btn-primary">
+        <span id="textBtnSpinner" class="spinner" style="display: none;"></span>
+        <span id="textBtnText">Analyze Message</span>
+      </button>
+
+      <button type="button" id="textResetBtn" class="btn btn-secondary">
+        Clear
+      </button>
+
+      <button type="button" id="textSampleBtn" class="btn btn-secondary btn-sm" style="margin-left: auto;">
+        Load Sample Message
+      </button>
+    </div>
+  </form>
+</div>
+
+<div id="textResultContainer" style="display: none;"></div>
+{% endblock %}
+
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+
+<script>
+(function () {
+
+    const form = document.getElementById('textAnalysisForm');
+    const subjectInput = document.getElementById('subjectInput');
+    const messageInput = document.getElementById('messageInput');
+    const charCounter = document.getElementById('charCounter');
+    const validationError = document.getElementById('textValidationError');
+    const alertBox = document.getElementById('textAlertBox');
+    const submitBtn = document.getElementById('textSubmitBtn');
+    const btnSpinner = document.getElementById('textBtnSpinner');
+    const btnText = document.getElementById('textBtnText');
+    const resetBtn = document.getElementById('textResetBtn');
+    const sampleBtn = document.getElementById('textSampleBtn');
+    const resultContainer = document.getElementById('textResultContainer');
+
+    const MAX_LEN = 10000;
+
+
+    // Character Counter
+    function updateCharCount() {
+
+        const len = messageInput.value.length;
+
+        charCounter.textContent =
+            len.toLocaleString() + ' / ' +
+            MAX_LEN.toLocaleString() + ' characters';
+    }
+
+
+    // Loading Button
+    function setLoading(isLoading) {
+
+        submitBtn.disabled = isLoading;
+
+        btnSpinner.style.display =
+            isLoading ? 'inline-block' : 'none';
+
+        btnText.textContent =
+            isLoading ? 'Analyzing...' : 'Analyze Message';
+    }
+
+
+    // Validation Error
+    function showValidationError(message) {
+
+        validationError.textContent = message;
+        validationError.classList.add('visible');
+    }
+
+
+    // Clear Errors
+    function clearErrors() {
+
+        validationError.textContent = '';
+        validationError.classList.remove('visible');
+
+        alertBox.style.display = 'none';
+        alertBox.textContent = '';
+    }
+
+
+    // Character Counter Event
+    messageInput.addEventListener('input', updateCharCount);
+
+
+    // Form Submit
+    form.addEventListener('submit', async function (event) {
+
+        event.preventDefault();
+
+        clearErrors();
+
+        const subject = subjectInput.value.trim();
+        const text = messageInput.value.trim();
+
+
+        // Empty Validation
+        if (!text) {
+
+            showValidationError(
+                'Please paste an email or message body before submitting.'
+            );
+
+            messageInput.focus();
+            return;
+        }
+
+
+        // Minimum Length Validation
+        if (text.length < 10) {
+
+            showValidationError(
+                'Please enter at least 10 characters so the NLP model can evaluate the text.'
+            );
+
+            messageInput.focus();
+            return;
+        }
+
+
+        // Maximum Length Validation
+        if (text.length > MAX_LEN) {
+
+            showValidationError(
+                'Message text exceeds the 10,000-character limit.'
+            );
+
+            messageInput.focus();
+            return;
+        }
+
+
+        // Combine Subject and Message
+        const emailText = subject
+            ? subject + '\n' + text
+            : text;
+
+
+        // Backend JSON Data
+        const payloadBody = {
+            email: emailText
+        };
+
+
+        setLoading(true);
+
+        try {
+
+            // Backend API Request
+            const response = await fetch('/api/check-email', {
+
+                method: 'POST',
+
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
+
+                body: JSON.stringify(payloadBody)
+            });
+
+
+            const payload = await response.json();
+
+
+            // Server Error
+            if (!response.ok) {
+
+                const serverMsg =
+                    payload.error ||
+                    payload.message ||
+                    'The server rejected the message analysis request.';
+
+                alertBox.textContent = serverMsg;
+                alertBox.style.display = 'block';
+
+                return;
+            }
+
+
+            // Display Analysis Result
+            window.PhishGuardUI.renderAnalysisResult(
+                resultContainer,
+                payload
+            );
+
+
+        } catch (error) {
+
+            alertBox.textContent =
+                'Unable to connect to the server. Please check that Flask is running.';
+
+            alertBox.style.display = 'block';
+
+            console.error('Email Analysis Error:', error);
+
+        } finally {
+
+            setLoading(false);
+        }
+
+    });
+
+
+    // Clear Button
+    resetBtn.addEventListener('click', function () {
+
+        subjectInput.value = '';
+        messageInput.value = '';
+
+        updateCharCount();
+        clearErrors();
+
+        resultContainer.style.display = 'none';
+        resultContainer.innerHTML = '';
+
+        messageInput.focus();
+    });
+
+
+    // Sample Message Button
+    sampleBtn.addEventListener('click', function () {
+
+        clearErrors();
+
+        subjectInput.value =
+            'URGENT: Your Account Access Will Be Suspended Within 24 Hours';
+
+        messageInput.value =
+            'Dear Customer, We detected an unauthorized sign-in attempt on your account. To prevent permanent suspension, please verify your password and account details immediately at http://verify-account-security-check.com/login.';
+
+        updateCharCount();
+    });
+
+
+})();
+</script>
+{% endblock %}

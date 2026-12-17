@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% set active_page = 'about' %}
+
+{% block title %}About &amp; Safety Guidance | PhishGuard Analyzer{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">About &amp; Safety Guidance</h1>
+  <p class="page-subtitle">
+    Understand how the AI-Based Phishing and Social Engineering Analyzer evaluates URLs and messages, what each risk tier signifies, and the limitations of automated detection.
+  </p>
+</div>
+
+<div class="grid-2" style="margin-bottom: 1.5rem;">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">How URL Analysis Works</h2>
+      <span class="badge badge-neutral">Machine Learning</span>
+    </div>
+    <p style="font-size: 0.92rem; color: var(--text-secondary); margin-bottom: 0.75rem;">
+      Submitted URLs are parsed strictly as text strings without making outbound network requests or visiting the target page. A trained supervised Machine Learning model evaluates structural and lexical features such as:
+    </p>
+    <ul style="padding-left: 1.25rem; font-size: 0.9rem; color: var(--text-primary); display: flex; flex-direction: column; gap: 0.4rem;">
+      <li>Total URL length, dot count, and subdomain depth.</li>
+      <li>Use of raw numeric IP addresses instead of domain names.</li>
+      <li>Special characters, hyphens, and credential-related keywords.</li>
+      <li>Protocol indicators (such as HTTP vs. HTTPS as a lexical trait).</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">How Email &amp; Message Analysis Works</h2>
+      <span class="badge badge-neutral">NLP Pipeline</span>
+    </div>
+    <p style="font-size: 0.92rem; color: var(--text-secondary); margin-bottom: 0.75rem;">
+      Pasted emails, SMS messages, and chat snippets undergo text normalization, tokenization, and TF-IDF vectorization before classification. The analyzer flags common social-engineering signals including:
+    </p>
+    <ul style="padding-left: 1.25rem; font-size: 0.9rem; color: var(--text-primary); display: flex; flex-direction: column; gap: 0.4rem;">
+      <li>Urgent, threatening, or artificial deadline language.</li>
+      <li>Requests for passwords, one-time verification codes, or payment data.</li>
+      <li>Prompts to click embedded links or open unexpected attachments.</li>
+      <li>Impersonation of administrative or financial authority.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom: 1.5rem;">
+  <div class="card-header">
+    <h2 class="card-title">Interpreting Risk Levels</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th style="width: 160px;">Risk Level</th>
+          <th>Meaning</th>
+          <th>Recommended User Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="badge badge-low">Low Risk</span></td>
+          <td>Few or no strong phishing indicators were detected by the model or rule checks.</td>
+          <td>Treat as an estimate, not proof of safety. Still confirm unexpected requests via official channels.</td>
+        </tr>
+        <tr>
+          <td><span class="badge badge-medium">Medium Risk</span></td>
+          <td>Some suspicious patterns were identified, or model confidence falls in an uncertain range.</td>
+          <td>Exercise caution. Do not follow embedded links; navigate to the service manually instead.</td>
+        </tr>
+        <tr>
+          <td><span class="badge badge-high">High Risk</span></td>
+          <td>Multiple strong indicators or a high-confidence phishing classification were detected.</td>
+          <td>Do not click links, reply, or share credentials. Report or delete the suspicious message.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Limitations &amp; Privacy Practices</h2>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 0.85rem; font-size: 0.92rem; color: var(--text-secondary);">
+    <p>
+      <strong style="color: var(--text-primary);">No Guarantee of Safety:</strong> Machine Learning models learn from historical datasets and may miss novel, highly targeted, or previously unseen phishing campaigns. Conversely, legitimate urgent messages can occasionally trigger false positives.
+    </p>
+    <p>
+      <strong style="color: var(--text-primary);">Safe Handling:</strong> This V1 application never opens submitted URLs, executes scripts, or inspects live external websites. All user-submitted strings are escaped before display.
+    </p>
+    <p>
+      <strong style="color: var(--text-primary);">Data Minimization:</strong> Avoid submitting real passwords, authentication tokens, or sensitive personal records. Stored analysis records can be deleted individually or cleared entirely at any time from the Analysis History page.
+    </p>
+  </div>
+</div>
+{% endblock %}
