@@ -29,7 +29,7 @@ The system uses Machine Learning and Natural Language Processing (NLP) technique
 - Random Forest
 
 ## Machine Learning Models
-**URL Detection**
+**URL Detection
 - Logistic Regression
 - Decision Tree
 - Random Forest
@@ -92,8 +92,8 @@ http://127.0.0.1:5000
 ```
 
 ## Project Team
-- Afnan Ahmad** — SE120232003
-- Aziz Ullah** — SE120232011
+- Afnan Ahmad — SE120232003
+- Aziz Ullah — SE120232011
 
 ## Supervisor
 Prof. Dr. Hamad Hassan
